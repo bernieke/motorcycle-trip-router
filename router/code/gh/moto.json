@@ -1,0 +1,16 @@
+{
+  "distance_influence": 30,
+  "priority": [
+    {"if": "!car_access", "multiply_by": "0"},
+    {"if": "road_access == PRIVATE", "multiply_by": "0"},
+    {"if": "road_access == DESTINATION", "multiply_by": "0.1"}
+  ],
+  "speed": [
+    {"if": "true", "limit_to": "0.9 * car_average_speed"},
+    {"if": "true", "limit_to": "max_speed"},
+    {
+      "if": "surface == GRASS ||surface == GRAVEL || surface == SAND || surface == DIRT || surface == GROUND || surface == UNPAVED || surface == COMPACTED",
+      "limit_to": "30"
+    }
+  ]
+}

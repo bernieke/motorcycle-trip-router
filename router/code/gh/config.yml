@@ -1,0 +1,64 @@
+graphhopper:
+  datareader.file: $pbf
+  graph.location: $graph
+  custom_models.directory: /code/gh
+
+  profiles:
+    - name: moto
+      turn_costs:
+        vehicle_types:
+          - motorcar
+          - motor_vehicle
+        u_turn_costs: 120
+        allow_turn_penalty_in_request: true
+      custom_model_files:
+        - moto.json
+  profiles_ch: []
+  profiles_lm: []
+
+  graph.encoded_values: >-
+    car_access, car_average_speed, road_access, road_class, road_class_link,
+    road_environment, roundabout, max_speed, max_speed_estimated, country,
+    state, urban_density, curvature, average_slope, max_slope, surface,
+    track_type, orientation, osm_way_id, be_region, jstop, signals, sweep,
+    sharp, scenic, forest, water, relief, ridge, built, viewpoint
+
+  max_speed_calculator.enabled: true
+  graph.urban_density.threads: 4
+
+  graph.elevation.provider: srtm
+  graph.elevation.cache_dir: /data/elevation
+  graph.elevation.interpolate: bilinear
+
+  prepare.min_network_size: 200
+  prepare.subnetworks.threads: 1
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  routing.non_ch.max_waypoint_distance: 1000000
+  routing.max_visited_nodes: 20000000
+  routing.timeout_ms: 120000
+  import.osm.ignored_highways: >-
+    footway, construction, cycleway, path, steps, pedestrian, bridleway,
+    proposed, abandoned, platform, corridor, bus_guideway, raceway
+  graph.dataaccess.default_type: RAM_STORE
+
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: localhost
+      max_request_header_size: 50k
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: localhost
+
+logging:
+  level: WARN
+  appenders:
+    - type: console
+      time_zone: Europe/Brussels
+      log_format: "%d{HH:mm:ss} %-5level %logger{36} - %msg%n"
+  loggers:
+    com.graphhopper: INFO

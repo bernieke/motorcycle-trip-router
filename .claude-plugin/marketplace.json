@@ -1,0 +1,14 @@
+{
+  "name": "motorcycle-trip-router",
+  "description": "Motorcycle route planning",
+  "owner": {
+    "name": "bernieke"
+  },
+  "plugins": [
+    {
+      "name": "router",
+      "source": "./skills",
+      "description": "Plan, check, and save scenic motorcycle routes, optionally mirrored to DMD HUB"
+    }
+  ]
+}

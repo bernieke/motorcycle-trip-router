@@ -1,0 +1,6 @@
+*.py[cod]
+__pycache__/
+.ruff_cache/
+
+.claude/settings.local.json
+router/config.env

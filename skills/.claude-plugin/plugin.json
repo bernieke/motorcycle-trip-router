@@ -1,0 +1,12 @@
+{
+  "name": "router",
+  "description": "Plan, check, and save scenic motorcycle routes, optionally mirrored to DMD HUB, with the tools of the router MCP server",
+  "author": {
+    "name": "bernieke"
+  },
+  "skills": [
+    "./plan-route",
+    "./check-route",
+    "./dmd-hub"
+  ]
+}

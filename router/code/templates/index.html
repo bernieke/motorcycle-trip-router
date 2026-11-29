@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Router graphs</title>
+<link rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root { --bg: #fff; --fg: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7;
+          --accent: #0a66c2; --danger: #c62828; --hover: #f2f2f7; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1e; --fg: #f2f2f7; --muted: #a1a1a6; --line: #3a3a3c;
+            --accent: #4ea1ff; --danger: #ff6b6b; --hover: #2c2c2e; }
+  }
+  body { background: var(--bg); color: var(--fg); margin: 0 auto;
+         max-width: 980px; padding: 16px;
+         font: 15px/1.45 system-ui, sans-serif; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 28px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; vertical-align: top;
+           border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  tr.graph { cursor: pointer; }
+  tr.graph:hover { background: var(--hover); }
+  .regions, .muted { color: var(--muted); }
+  .regions { font-size: 13px; }
+  button { font: inherit; padding: 4px 10px; border-radius: 6px;
+           border: 1px solid var(--danger); background: transparent;
+           color: var(--danger); cursor: pointer; }
+  .map { height: 420px; border-radius: 8px; }
+  .error { color: var(--danger); }
+  .table { overflow-x: auto; }
+  details { margin: 2px 0 2px 0; }
+  details details, details .leaf { margin-left: 22px; }
+  summary { cursor: pointer; padding: 3px 0; }
+  .count { color: var(--muted); font-size: 13px; margin-left: 6px; }
+  .leaf { display: flex; gap: 12px; padding: 3px 0 3px 16px; }
+  .leaf .name { flex: 1; }
+</style>
+</head>
+<body>
+<h1>Router graphs</h1>
+<p class="muted" id="engine"></p>
+
+<h2>Graphs</h2>
+<p class="muted">Click a graph to see its regions on a map.
+A trip uses the smallest graph covering it;
+without one, a graph is built for the trip under its name.</p>
+<div class="table"><table>
+  <thead><tr><th>Name</th><th>Size</th><th>Built</th><th>Last used</th>
+             <th></th></tr></thead>
+  <tbody id="graphs"></tbody>
+</table></div>
+
+<h2>Builds</h2>
+<div id="builds" class="muted"></div>
+
+<h2>Downloaded extracts</h2>
+<div id="extracts"></div>
+
+<script>
+let shownGraphs = '';
+let shownExtracts = '';
+const openMaps = new Set();
+
+function cell(text, className) {
+  const td = document.createElement('td');
+  td.textContent = text == null ? '' : text;
+  if (className) td.className = className;
+  return td;
+}
+
+async function call(method, url) {
+  const response = await fetch(url, {method});
+  const data = await response.json();
+  if (!response.ok) alert(data.message || response.statusText);
+  return data;
+}
+
+function size(mb) {
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+}
+
+async function showMap(name, td) {
+  const div = document.createElement('div');
+  div.className = 'map';
+  td.append(div);
+  const map = L.map(div);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 12,
+    attribution: '&copy; OpenStreetMap contributors, regions: Geofabrik',
+  }).addTo(map);
+  const shapes = await call('GET',
+                            `graphs/${encodeURIComponent(name)}/shapes`);
+  const layer = L.geoJSON(shapes, {
+    style: {color: '#0a66c2', weight: 1, fillOpacity: 0.25},
+    onEachFeature: (feature, l) => l.bindTooltip(
+      `${feature.properties.name} (${feature.properties.id})`),
+  }).addTo(map);
+  map.fitBounds(layer.getBounds());
+}
+
+function toggleMap(name, row) {
+  const next = row.nextElementSibling;
+  if (next && next.classList.contains('map-row')) {
+    next.remove();
+    openMaps.delete(name);
+    return;
+  }
+  const tr = document.createElement('tr');
+  tr.className = 'map-row';
+  const td = document.createElement('td');
+  td.colSpan = 5;
+  tr.append(td);
+  row.after(tr);
+  openMaps.add(name);
+  showMap(name, td);
+}
+
+function renderGraphs(graphs) {
+  const body = document.getElementById('graphs');
+  body.replaceChildren();
+  for (const [name, g] of Object.entries(graphs)) {
+    const tr = document.createElement('tr');
+    tr.className = 'graph';
+    const title = cell(name);
+    const regions = document.createElement('div');
+    regions.className = 'regions';
+    regions.textContent = g.regions.join(', ');
+    title.append(regions);
+    const actions = cell('');
+    const button = document.createElement('button');
+    button.textContent = 'Delete';
+    button.onclick = async (event) => {
+      event.stopPropagation();
+      if (!confirm(`Delete the graph ${name}?`)) return;
+      await call('DELETE', `graphs/${encodeURIComponent(name)}`);
+      openMaps.delete(name);
+      refresh();
+    };
+    actions.append(button);
+    tr.append(title, cell(size(g.size_mb)), cell(g.built),
+              cell(g.used || 'never'), actions);
+    tr.onclick = () => toggleMap(name, tr);
+    body.append(tr);
+    if (openMaps.has(name)) {
+      openMaps.delete(name);
+      toggleMap(name, tr);
+    }
+  }
+}
+
+async function refresh() {
+  const status = await call('GET', 'status');
+  const running = Object.entries(status.running)
+    .map(([name, idle]) => `${name} (idle ${idle} s)`);
+  document.getElementById('engine').textContent = running.length
+    ? `GraphHopper is serving ${new Intl.ListFormat('en-US')
+      .format(running)}`
+    : 'GraphHopper is stopped';
+  const graphs = JSON.stringify(status.graphs);
+  if (graphs !== shownGraphs) {
+    shownGraphs = graphs;
+    renderGraphs(status.graphs);
+  }
+  const builds = document.getElementById('builds');
+  builds.replaceChildren();
+  const lines = Object.entries(status.builds).map(([n, s]) => [`${n}: ${s}`])
+    .concat(Object.entries(status.errors)
+      .map(([n, e]) => [`${n} failed: ${e}`, 'error']));
+  if (!lines.length) builds.textContent = 'none';
+  for (const [line, className] of lines) {
+    const div = document.createElement('div');
+    div.textContent = line;
+    if (className) div.className = className;
+    builds.append(div);
+  }
+}
+
+function folder(label, items, open) {
+  const details = document.createElement('details');
+  details.dataset.key = label;
+  details.open = open.has(label);
+  const summary = document.createElement('summary');
+  summary.textContent = label;
+  const count = document.createElement('span');
+  count.className = 'count';
+  const total = items.reduce((sum, e) => sum + e.size_mb, 0);
+  count.textContent = `${items.length} extract${items.length > 1 ? 's' : ''}`
+    + `, ${size(total)}`;
+  summary.append(count);
+  details.append(summary);
+  return details;
+}
+
+function leaf(label, extract) {
+  const div = document.createElement('div');
+  div.className = 'leaf';
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = label;
+  const info = document.createElement('span');
+  info.className = 'muted';
+  info.textContent = `${size(extract.size_mb)}, ${extract.downloaded}`;
+  div.append(name, info);
+  return div;
+}
+
+async function loadExtracts() {
+  const extracts = await call('GET', 'extracts');
+  const json = JSON.stringify(extracts);
+  if (json === shownExtracts) return;
+  shownExtracts = json;
+  const box = document.getElementById('extracts');
+  const open = new Set([...box.querySelectorAll('details[open]')]
+    .map((d) => d.dataset.key));
+  box.replaceChildren();
+  if (!extracts.length) box.textContent = 'none';
+  const group = (list, depth) => {
+    const out = new Map();
+    for (const e of list) {
+      const key = e.path[depth];
+      if (!out.has(key)) out.set(key, []);
+      out.get(key).push(e);
+    }
+    return out;
+  };
+  for (const [continent, inContinent] of group(extracts, 0)) {
+    const c = folder(continent, inContinent, open);
+    for (const [country, inCountry] of group(inContinent, 1)) {
+      const whole = inCountry.find((e) => e.path.length === 2);
+      if (whole && inCountry.length === 1) {
+        c.append(leaf(country, whole));
+        continue;
+      }
+      const k = folder(`${continent}/${country}`, inCountry, open);
+      k.querySelector('summary').firstChild.textContent = country;
+      for (const e of inCountry) {
+        k.append(leaf(e.path.slice(2).join(' › ') || country, e));
+      }
+      c.append(k);
+    }
+    box.append(c);
+  }
+}
+
+refresh();
+loadExtracts();
+setInterval(refresh, 10000);
+setInterval(loadExtracts, 60000);
+</script>
+</body>
+</html>

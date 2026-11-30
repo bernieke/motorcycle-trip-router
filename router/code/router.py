@@ -174,6 +174,7 @@ def plan_route():
     body = request.get_json()
     log.info('plan %s', json.dumps(body, ensure_ascii=False))
     points = resolve(body['points'])
+    marks = resolve(body.get('marks') or [])
     round_trip = body.get('round_trip')
     if round_trip and len(points) > 1:
         raise ValueError('a round trip takes a single start point')
@@ -307,11 +308,28 @@ def plan_route():
             [c[:2] for c in result.coords],
             [result.at(i) for i in range(len(result.coords))])
     name = body.get('name') or f'route {depart:%Y-%m-%d %H:%M}'
-    # via points without a name only shape the route
+    # via points without a name only shape the route;
+    # a waypoint stays where its point was asked, wherever the route passes
     waypoints = [
-        {**p, 'name': label(p)} for n, p in enumerate(points)
+        {**p, 'name': label(p), 'lat': origins[id(p)][0],
+         'lon': origins[id(p)][1]} for n, p in enumerate(points)
         if p.get('name') or p.get('place_id') or p.get('stop_minutes')
         or n in (0, len(points) - 1)]
+    # marks go before the end point, which has to stay the last waypoint
+    placed = []
+    for m in marks:
+        near = [geo.distance(m['lat'], m['lon'], c[1], c[0])
+                for c in result.coords]
+        i = min(range(len(near)), key=near.__getitem__)
+        placed.append((i, near[i], {**m, 'name': label(m)}))
+    placed.sort(key=lambda x: x[0])
+    if placed:
+        summary['marks'] = [
+            {'name': m['name'], 'km': result.km(i),
+             'off_route_km': round(meters / 1000, 1)}
+            for i, meters, m in placed]
+    cut = len(waypoints) - 1 if len(waypoints) > 1 else len(waypoints)
+    waypoints[cut:cut] = [m for _, _, m in placed]
     return jsonify(
         status='ok', route_id=keep(result), summary=summary,
         gpx=analyze.gpx(result, name, waypoints),

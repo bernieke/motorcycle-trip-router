@@ -95,7 +95,8 @@ Environment variables of the `router` MCP server, set in Claude Desktop's or Cla
 |---|---|
 | `ROUTER_URL` | the router service |
 | `GPX_DIR` | the folder GPX files are saved in and loaded from |
-| `DMD_HUB_INTEGRATION` | `true` mirrors saved trips to DMD HUB and reads back the rider's changes there (needs Claude in Chrome, logged in to hub.dmdnavigation.com); off by default |
+| `DMD_HUB_INTEGRATION` | `true` mirrors saved trips to DMD HUB and reads back the rider's changes there (needs Claude in Chrome); off by default |
+| `DMD_HUB_ACCOUNT` | the account Claude picks when it signs in to DMD HUB (for example the Google account); without it, Claude asks |
 
 ## Claude Desktop
 
@@ -110,7 +111,8 @@ Clone this repo.
      "env": {
        "ROUTER_URL": "https://router.example.com",
        "GPX_DIR": "/path/to/routes",
-       "DMD_HUB_INTEGRATION": "true"
+       "DMD_HUB_INTEGRATION": "true",
+       "DMD_HUB_ACCOUNT": "you@example.com"
      }
    }
    ```
@@ -127,7 +129,8 @@ Sessions started in the checkout get the tools from `.mcp.json` (the first sessi
   "env": {
     "ROUTER_URL": "https://router.example.com",
     "GPX_DIR": "/path/to/routes",
-    "DMD_HUB_INTEGRATION": "true"
+    "DMD_HUB_INTEGRATION": "true",
+    "DMD_HUB_ACCOUNT": "you@example.com"
   },
   "extraKnownMarketplaces": {
     "motorcycle-trip-router": {

@@ -33,5 +33,5 @@ When it is unclear which version is current, compare the GPX file with `list.js`
 4. If something needs fixing, propose the change: which part, why, and what instead. Once the rider agrees:
    - re-plan with an `avoid` bbox around the problem (`avoid_bbox` from slow sections, about 300 m around roadworks), other via points or another stop, keeping the rest of the route;
    - when the route was edited in DMD HUB and has no plan request behind it, rebuild it with `plan_route`, using points along the rider's version as via points, so it follows their choices except where it must change;
-   - check again, save under the same name (first `name_trip` with that name, once per conversation; then `save_route` with every day's route_id in order, the other days from `load_route` of the file) and, with the DMD HUB integration on, replace the file in DMD HUB with the `dmd-hub` skill.
+   - check again, save under the same name (`save_route` with every day's route_id in order, the other days from `load_route` of the file, which also confirms its name) and, with the DMD HUB integration on, replace the file in DMD HUB with the `dmd-hub` skill.
 5. With `depart` "now", Google uses live traffic, so today's closures and jams show up. Further ahead it uses historical patterns, which don't know about one-off events.

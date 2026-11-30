@@ -11,19 +11,21 @@ const gpx = require('./gpx');
 const ROUTER_URL = (process.env.ROUTER_URL || '').replace(/\/+$/, '');
 const GPX_DIR = process.env.GPX_DIR || '.';
 const DMD_HUB = process.env.DMD_HUB_INTEGRATION === 'true';
+const DMD_HUB_ACCOUNT = process.env.DMD_HUB_ACCOUNT || null;
 const TIMEOUT_MS = 15 * 60 * 1000;
 
 // route_id -> {name, points, polyline, waypoints, apiRouteId}
 const routes = new Map();
-// file names (without .gpx) the rider confirmed with name_trip
+// names (paths in the routes folder without .gpx) the rider confirmed
 const confirmed = new Set();
 
 const point = {
   type: 'object',
   description: 'Either lat/lon or a query to geocode. The start, the end ' +
     'and stops become waypoints in the GPX; another point only with a ' +
-    'name (a place the rider wants to see marked): leave name out of via ' +
-    'points that only shape the route. note becomes the waypoint\'s ' +
+    'name (a place the route goes to, which makes it a hard point): leave ' +
+    'name out of soft points. A place only to be marked, without routing ' +
+    'to it, goes in marks instead. note becomes the waypoint\'s ' +
     'description (opening hours, phone), stop_minutes is the time spent ' +
     'there (lunch: 60), place_id (from find_places) lets check_route ' +
     'recheck its opening hours.',
@@ -73,6 +75,24 @@ const TOOLS = [
           type: 'array', items: point,
           description: 'Start, via points in order, destination. A single ' +
             'point with round_trip makes a loop.',
+        },
+        marks: {
+          type: 'array',
+          description: 'Places only marked in the GPX, without routing to ' +
+            'them: the route stays the same, and summary.marks gives the ' +
+            'km where the route passes closest and how far off it they are.',
+          items: {
+            type: 'object',
+            required: ['name'],
+            properties: {
+              lat: {type: 'number'},
+              lon: {type: 'number'},
+              query: {type: 'string'},
+              name: {type: 'string'},
+              note: {type: 'string',
+                     description: 'The waypoint\'s description'},
+            },
+          },
         },
         round_trip: {
           type: 'object',
@@ -179,7 +199,9 @@ const TOOLS = [
       type: 'object',
       required: ['name'],
       properties: {
-        name: {type: 'string', description: 'Proposed name'},
+        name: {type: 'string',
+               description: 'Proposed name: the file name without .gpx, ' +
+                 'in a subfolder of the routes folder as "folder/name"'},
         name_confirmed: {
           type: 'boolean',
           description: 'Only when the client cannot ask the rider itself: ' +
@@ -193,8 +215,9 @@ const TOOLS = [
     description:
       'Save planned or loaded routes as "<name>.gpx" in the routes folder, ' +
       'under the name the rider confirmed with name_trip, without asking ' +
-      'again. Several routes (the days of a trip, in order) become one ' +
-      'file with a track "<name> (day N)" per day. Returns where each day ' +
+      'again (a name with a folder saves in that subfolder). Several ' +
+      'routes (the days of a trip, in order) become one file with a track ' +
+      '"<name> (day N)" per day, without the folder. Returns where each day ' +
       'starts and ends, to check the order, and with the DMD HUB ' +
       'integration on, what to upload there (dmd).',
     inputSchema: {
@@ -215,7 +238,9 @@ const TOOLS = [
       'Load a route for checking, saving or re-uploading: a GPX file from ' +
       'the routes folder (path relative to it), or a file read from ' +
       'DMD HUB (name, tracks, waypoints, as download.js returns them). ' +
-      'Returns a route_id per day (track).',
+      'Returns a route_id per day (track). A file from the routes folder ' +
+      'returns its name for save_route (with its subfolder), already ' +
+      'confirmed (name_confirmed): no name_trip needed.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -270,8 +295,9 @@ const TOOLS = [
     description: 'Router service state: running graphs, graph builds in ' +
       'progress and their errors, available graphs, features (whether ' +
       'it has the Google API key for places and traffic, which roadworks ' +
-      'sources), its default speed limits, and whether the DMD HUB ' +
-      'integration is on (dmd_hub_integration).',
+      'sources), its default speed limits, whether the DMD HUB ' +
+      'integration is on (dmd_hub_integration), and the account to sign ' +
+      'in to DMD HUB with (dmd_hub_account, when set).',
     inputSchema: {type: 'object', properties: {}},
   },
 ];
@@ -320,26 +346,33 @@ function clean(name) {
     .replace(/\s+/g, ' ').trim();
 }
 
-/** The file a trip of this name is saved as. */
+/** The file a trip of this name is saved as: the name is a path in the
+ *  routes folder without .gpx ("2027-02 Kerala/day 1"), the title its
+ *  last part. */
 function target(name) {
-  const title = clean(name);
-  if (!title) throw new Error('empty name');
-  const relative = `${title}.gpx`;
-  return {title, relative, exists: fs.existsSync(inFolder(relative))};
+  const parts = String(name).replace(/\.gpx$/i, '').split('/').map(clean)
+    .filter(Boolean);
+  if (!parts.length) throw new Error('empty name');
+  if (parts.some((p) => /^\.+$/.test(p))) {
+    throw new Error(`"${name}" leaves the routes folder`);
+  }
+  const relative = `${parts.join('/')}.gpx`;
+  return {name: parts.join('/'), title: parts.at(-1), relative,
+          exists: fs.existsSync(inFolder(relative))};
 }
 
 /** Remembers a name the rider confirmed, for every later save. */
 function confirm(name) {
   const t = target(name);
-  confirmed.add(t.title);
-  return {name: t.title, file: t.relative, exists: t.exists,
+  confirmed.add(t.name);
+  return {name: t.name, file: t.relative, exists: t.exists,
           use: 'this name as trip in plan_route and as name in save_route'};
 }
 
 function save(name, routeIds) {
   const t = target(name);
-  if (!confirmed.has(t.title)) {
-    throw new Error(`the rider hasn't confirmed the name "${t.title}": ` +
+  if (!confirmed.has(t.name)) {
+    throw new Error(`the rider hasn't confirmed the name "${t.name}": ` +
                     'call name_trip first');
   }
   if (!routeIds.length) throw new Error('no route_ids');
@@ -348,6 +381,7 @@ function save(name, routeIds) {
     ...route(id),
     name: routeIds.length > 1 ? `${t.title} (day ${i + 1})` : t.title,
   }));
+  fs.mkdirSync(path.dirname(inFolder(t.relative)), {recursive: true});
   fs.writeFileSync(inFolder(t.relative), gpx.build(t.title, days));
   return {
     saved: inFolder(t.relative),
@@ -402,9 +436,21 @@ async function call(name, args) {
   }
   if (name === 'load_route') {
     if (args.path) {
-      return rememberDays(
-        path.basename(args.path, '.gpx'),
-        gpx.parse(fs.readFileSync(inFolder(args.path), 'utf8')));
+      const file = inFolder(args.path);
+      const loaded = rememberDays(
+        path.basename(file, '.gpx'),
+        gpx.parse(fs.readFileSync(file, 'utf8')));
+      const relative = path.relative(path.resolve(GPX_DIR), file);
+      if (!relative.startsWith('..')) {
+        const t = target(relative);
+        loaded.name = t.name;
+        // saving under this name replaces this very file
+        if (inFolder(t.relative) === file) {
+          confirmed.add(t.name);
+          loaded.name_confirmed = true;
+        }
+      }
+      return loaded;
     }
     if (args.tracks) {
       const tracks = args.tracks.map((t) => ({
@@ -443,7 +489,9 @@ async function call(name, args) {
   }
   if (name === 'save_route') return save(args.name, args.route_ids || []);
   if (name === 'router_status') {
-    return {...await api('GET', '/status'), dmd_hub_integration: DMD_HUB};
+    return {...await api('GET', '/status'), dmd_hub_integration: DMD_HUB,
+            ...(DMD_HUB && DMD_HUB_ACCOUNT ?
+              {dmd_hub_account: DMD_HUB_ACCOUNT} : {})};
   }
   throw new Error(`unknown tool ${name}`);
 }

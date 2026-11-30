@@ -58,8 +58,9 @@ function confirmation(name) {
     requestedSchema: {
       type: 'object',
       properties: {
-        name: {type: 'string', title: 'Name', default: target.title,
-               description: 'File name, without .gpx'},
+        name: {type: 'string', title: 'Name', default: target.name,
+               description: 'File name without .gpx, in a subfolder as ' +
+                 'folder/name'},
       },
       required: ['name'],
     },

@@ -11,7 +11,7 @@ DMD HUB has no API for third parties: everything goes through the rider's logged
 
 ## The page
 
-Work in a tab of your own on `https://hub.dmdnavigation.com/account/profile/gpx/`. If that redirects to the login page, ask the rider to log in there; never fill in credentials. Run scripts with `javascript_tool`; don't click through the UI. Its delete and other buttons open confirmation dialogs that block the browser tools.
+Work in a tab of your own on `https://hub.dmdnavigation.com/account/profile/gpx/`. If it's logged out (a redirect to the login page, or 401 "Authentication required" from a script), sign in yourself with the login method the rider uses there, such as Sign in with Google, and pick the rider's account in the account chooser: `router_status` `dmd_hub_account`, or else ask the rider which one. When it asks for a password, a 2FA code, or a new consent, stop and ask the rider to finish it; never fill in credentials. Run scripts with `javascript_tool`; don't click through the UI. Its delete and other buttons open confirmation dialogs that block the browser tools.
 
 ## Scripts
 
@@ -19,6 +19,8 @@ Read the scripts from this skill's `scripts/` folder. Each call is one `javascri
 1. `const JOB = <json>;` when the script expects a JOB,
 2. the contents of `scripts/common.js`,
 3. the contents of the script itself.
+
+A JOB too large to paste (a multi-day trip, or a save result the client stored in a file): write it to a JSON file, add a file input to the page with `javascript_tool` (`id` `claude-job-input`), give it the file with `file_upload`, and start the run with `const JOB = JSON.parse(await document.getElementById('claude-job-input').files[0].text());` instead.
 
 The script's result is its last expression (a JSON string).
 
@@ -30,6 +32,6 @@ The script's result is its last expression (a JSON string).
 
 - Upload only what `save_route` saved, under the same name: the GPX folder and DMD HUB mirror each other.
 - Replacing a file in DMD HUB overwrites the rider's version there. When the rider may have edited it since the last upload (compare `modified` from `list.js`), download it first and ask before replacing.
-- Changes the rider made in DMD HUB come back through `download.js`, then `load_route` and `save_route` (same name, confirmed with `name_trip` once per conversation), so the GPX folder stays current.
+- Changes the rider made in DMD HUB come back through `download.js`, then `load_route` and `save_route` under the GPX file's name, with its subfolder when it has one (after `name_trip` with that name, unless that GPX file was already loaded with `load_route`), so the GPX folder stays current.
 - The DMD copy is the track simplified to within about 5 m, without elevation; the GPX folder keeps the full file.
 - A multi-day trip is one file with a track per day: in DMD2's GPX manager the rider shows only the day being ridden (Tracks, eye icon).

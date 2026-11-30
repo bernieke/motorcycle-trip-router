@@ -88,8 +88,9 @@ const TOOLS = [
           required: ['distance_km'],
         },
         depart: {type: 'string',
-                 description: 'Local departure time, ISO ' +
-                   '(2027-05-01T09:30) or "now"'},
+                 description: 'Departure, the local time at the start, ' +
+                   'ISO without timezone (2027-05-01T09:30), or "now". ' +
+                   'All times in the result are local times there.'},
         offroad: {type: 'string', enum: ['avoid', 'allow', 'prefer'],
                   description: 'Unpaved roads and tracks (default avoid)'},
         prefs: {
@@ -247,7 +248,8 @@ const TOOLS = [
               description: 'With path: the day (track) of a multi-day ' +
                 'trip to check'},
         depart: {type: 'string',
-                 description: '"now" (default) or local ISO time'},
+                 description: '"now" (default), or the local time at the ' +
+                   'start, ISO without timezone'},
         average_kmh: {type: 'number',
                       description: 'Average riding speed to estimate ' +
                         'passing times (default 55)'},

@@ -179,7 +179,8 @@ def plan_route():
         raise ValueError('a round trip takes a single start point')
     if not round_trip and len(points) < 2:
         raise ValueError('give a destination, via points or round_trip')
-    depart = plan.local_time(body.get('depart'))
+    depart = plan.local_time(body.get('depart'), points[0]['lat'],
+                             points[0]['lon'])
     prefs = {**plan.PREFS, **body.get('prefs', {})}
     unknown = set(prefs) - set(plan.PREFS)
     if unknown:
@@ -342,7 +343,7 @@ def check_route():
     if len(points) < 2:
         raise ValueError('the route has no track or route points')
     live = body.get('depart', 'now') == 'now'
-    depart = plan.local_time(body.get('depart'))
+    depart = plan.local_time(body.get('depart'), points[0][1], points[0][0])
     speed = float(body.get('average_kmh', CHECK_SPEED))
     _, dist = analyze.resample(points, 1000)
     ms = dist[-1] / (speed / 3.6) * 1000

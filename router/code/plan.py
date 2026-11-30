@@ -2,6 +2,9 @@
 import datetime
 import math
 import os
+import zoneinfo
+
+from timezonefinder import TimezoneFinder
 
 import analyze
 import geo
@@ -70,17 +73,21 @@ DETAILS = [
     'be_region', 'road_class', 'urban_density', 'roundabout', 'street_name',
     'street_ref', 'time', 'distance',
 ]
+timezones = TimezoneFinder()
 
 
-def local_time(value):
-    """Parses an ISO time (local Belgian time when naive), default now."""
+def local_time(value, lat, lon):
+    """A departure from (lat, lon): an ISO time without timezone,
+    in that place's time on that date, or "now" (the default)."""
+    zone = zoneinfo.ZoneInfo(timezones.timezone_at(lat=lat, lng=lon)
+                             or 'UTC')
     if not value or value == 'now':
-        return datetime.datetime.now().astimezone()
+        return datetime.datetime.now(zone)
     parsed = datetime.datetime.fromisoformat(value)
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=datetime.datetime.now()
-                                .astimezone().tzinfo)
-    return parsed
+    if parsed.tzinfo is not None:
+        raise ValueError('depart is the local time at the start, '
+                         'without a timezone')
+    return parsed.replace(tzinfo=zone)
 
 
 def in_rush(start, minutes):

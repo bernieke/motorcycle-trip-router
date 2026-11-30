@@ -4,3 +4,4 @@ numpy
 scipy
 rasterio
 osmium
+timezonefinder

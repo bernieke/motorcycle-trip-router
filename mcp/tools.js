@@ -167,7 +167,8 @@ const TOOLS = [
     name: 'find_places',
     description:
       'Find places (restaurants, cafés, fuel, ...) along a stretch of a ' +
-      'planned route, with rating, website, how far off the route, the ' +
+      'planned or loaded route, with rating, website, how far off the ' +
+      'route, the ' +
       'arrival time and whether they are open then (holidays and ' +
       'exceptions only within the coming week). Costs one Google request ' +
       '(1000 free a month). Needs the router\'s Google API key ' +
@@ -185,6 +186,13 @@ const TOOLS = [
                          description: 'Google place type, e.g. restaurant'},
         stop_minutes: {type: 'number',
                        description: 'Planned stay, to check it stays open'},
+        depart: {type: 'string',
+                 description: 'For a loaded route (required there): ' +
+                   'departure, the local time at the start, ISO without ' +
+                   'timezone, to estimate arrival times'},
+        average_kmh: {type: 'number',
+                      description: 'For a loaded route: average riding ' +
+                        'speed for the arrival times (default 55)'},
       },
     },
   },
@@ -431,8 +439,13 @@ async function call(name, args) {
     return {route_id: id, summary: result.summary};
   }
   if (name === 'find_places') {
-    return api('POST', '/places', {...args,
-                                   route_id: route(args.route_id).apiRouteId});
+    const found = route(args.route_id);
+    if (found.apiRouteId) {
+      return api('POST', '/places', {...args, route_id: found.apiRouteId});
+    }
+    return api('POST', '/places', {
+      ...args, route_id: undefined, polyline: found.polyline,
+      waypoints: found.waypoints});
   }
   if (name === 'load_route') {
     if (args.path) {

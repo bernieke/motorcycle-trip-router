@@ -23,7 +23,7 @@ When it is unclear which version is current, compare the GPX file with `list.js`
 2. Recheck every stop in `stops` (waypoints with a place or a stop time, such as lunch):
    - `status` must be OPERATIONAL, `open_on_arrival` and `open_long_enough` true at the `arrive` time, which includes the riding and earlier stops. Holidays and exceptions are only in Google's hours (`hours_include_exceptions`) for the coming week.
    - Always check the place's `website` and socials again for annual closing or vacation ("congés", "vacances", "verlof", "Betriebsurlaub", "closed from ... to ...") around the ride date, and for changed opening hours, even when Google says it's open. Mention what you found and where.
-   - A stop that is closed, or can't be confirmed open, is something to fix: propose another place with `find_places` around the same km, or a packed lunch.
+   - A stop that is closed, or can't be confirmed open, is something to fix: propose another place with `find_places` around the same km (with the ride's `depart` and `average_kmh`), or a packed lunch.
    - On a multi-day trip the day's end is usually the accommodation (its place id is kept in the GPX, as a waypoint of the day that ends there): check it's still OPERATIONAL, its website for seasonal closing on that date, and whether check-in or reception hours fit the `arrive` time.
 3. Report, ordered along the route by km:
    - **Stops**: name, arrival time, whether it's open then, and what the website or socials say.

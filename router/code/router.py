@@ -343,40 +343,55 @@ def find_places():
     if not places.KEY:
         raise ValueError('finding places needs the Google Places API, and '
                          'this router has no GOOGLE_API_KEY')
-    with routes_lock:
-        route = routes.get(body['route_id'])
-    if route is None:
-        raise ValueError('unknown route_id (planned too long ago or the'
-                         ' service restarted): plan the route again')
+    if body.get('route_id'):
+        with routes_lock:
+            route = routes.get(body['route_id'])
+        if route is None:
+            raise ValueError('unknown route_id (planned too long ago or the'
+                             ' service restarted): plan the route again')
+    else:
+        if not body.get('depart') or body['depart'] == 'now':
+            raise ValueError('a route that was not planned here needs '
+                             'depart, the local time at its start')
+        route, _ = track_route(body)
     return jsonify(status='ok', **places.find(
         route, float(body['from_km']), float(body['to_km']), body['query'],
         body.get('included_type'), body.get('stop_minutes', 0)))
 
 
-@app.post('/check')
-def check_route():
-    body = request.get_json()
+def track_route(body):
+    """A route from a track (polyline, waypoints), ridden at average_kmh
+    from depart: the route and its stops, (point index, waypoint) pairs,
+    the waypoints with a place or a stop time."""
     points = analyze.decode_polyline(body['polyline'])
-    waypoints = body.get('waypoints') or []
     if len(points) < 2:
         raise ValueError('the route has no track or route points')
-    live = body.get('depart', 'now') == 'now'
     depart = plan.local_time(body.get('depart'), points[0][1], points[0][0])
-    speed = float(body.get('average_kmh', CHECK_SPEED))
+    speed = float(body.get('average_kmh') or CHECK_SPEED)
     _, dist = analyze.resample(points, 1000)
     ms = dist[-1] / (speed / 3.6) * 1000
-    # stops (lunch, ...) are the waypoints with a place or a stop time
     stops = [(min(range(len(points)), key=lambda i: geo.distance(
         w['lat'], w['lon'], points[i][1], points[i][0])), w)
-        for w in waypoints if w.get('place_id') or w.get('stop_minutes')]
+        for w in body.get('waypoints') or []
+        if w.get('place_id') or w.get('stop_minutes')]
     route = analyze.Route({
         'points': {'coordinates': points},
         'details': {'time': [[0, len(points) - 1, ms]]},
     }, depart, [(i, w.get('stop_minutes') or 0) for i, w in stops])
+    return route, stops
+
+
+@app.post('/check')
+def check_route():
+    body = request.get_json()
+    live = body.get('depart', 'now') == 'now'
+    route, stops = track_route(body)
+    points, depart = route.coords, route.depart
+    speed = float(body.get('average_kmh') or CHECK_SPEED)
     times = [route.at(i) for i in range(len(points))]
     end = times[-1]
     result = {
-        'distance_km': round(dist[-1] / 1000, 1),
+        'distance_km': route.km(len(points) - 1),
         'start': depart.strftime('%Y-%m-%d %H:%M'),
         'finish_estimate': end.strftime('%H:%M'),
         'assumed_average_kmh': speed,
